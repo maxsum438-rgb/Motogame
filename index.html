@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>МОТО СТАНТ — Pro</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b0e14;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #fff;
+      touch-action: none;
+    }
+    #gameCanvas { display: block; width: 100%; height: 100%; }
+
+    /* HUD */
+    .hud {
+      position: fixed;
+      top: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; z-index: 5;
+    }
+    .hud-box {
+      background: rgba(10, 14, 22, 0.72);
+      border: 1px solid rgba(255,255,255,0.14);
+      backdrop-filter: blur(8px);
+      padding: 8px 14px; border-radius: 14px;
+      font-size: 12px; letter-spacing: 0.4px;
+    }
+    .hud-val { font-size: 20px; font-weight: 900; color: #ff7a29; line-height: 1.1; }
+    .angle-wrap {
+      margin-top: 6px; width: 115px; height: 8px;
+      background: rgba(255,255,255,0.14); border-radius: 6px; overflow: hidden;
+    }
+    .angle-bar {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, #22c55e 0%, #eab308 60%, #ef4444 100%);
+      transition: width 0.04s linear;
+    }
+
+    /* Кнопки керування */
+    .controls {
+      position: fixed; bottom: 20px; left: 16px; right: 16px;
+      display: flex; justify-content: space-between; gap: 16px; z-index: 6;
+    }
+    .ctrl-btn {
+      flex: 1; max-width: 170px; height: 76px;
+      border-radius: 20px; border: 2px solid rgba(255,255,255,0.2);
+      background: rgba(12, 18, 28, 0.65); backdrop-filter: blur(8px);
+      color: #fff; font-size: 18px; font-weight: 900;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      cursor: pointer; touch-action: none; transition: transform 0.08s;
+    }
+    .ctrl-btn.gas { border-color: rgba(255, 122, 41, 0.7); background: rgba(255, 122, 41, 0.22); }
+    .ctrl-btn.brake { border-color: rgba(239, 68, 68, 0.6); background: rgba(239, 68, 68, 0.18); }
+    .ctrl-btn.active { transform: scale(0.94); }
+    .ctrl-btn.gas.active { background: rgba(255, 122, 41, 0.55); }
+    .ctrl-btn.brake.active { background: rgba(239, 68, 68, 0.55); }
+
+    .hidden { display: none !important; }
+
+    /* Оверлеї */
+    .overlay {
+      position: fixed; inset: 0;
+      background: linear-gradient(180deg, rgba(8,11,18,0.25) 0%, rgba(8,11,18,0.78) 60%, rgba(8,11,18,0.92) 100%);
+      display: flex; align-items: flex-end; justify-content: center;
+      padding: 16px; z-index: 10;
+    }
+    .overlay.center { align-items: center; background: rgba(8,11,18,0.78); backdrop-filter: blur(6px); }
+    .panel {
+      width: 100%; max-width: 440px;
+      background: rgba(16, 22, 33, 0.92);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 22px; padding: 18px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.65);
+      max-height: 62vh; overflow-y: auto;
+    }
+    .overlay.center .panel { max-height: 85vh; }
+    .title {
+      font-size: 26px; font-weight: 900; text-align: center; letter-spacing: 1.2px;
+      background: linear-gradient(90deg, #ff9947, #ff3d6b);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .subtitle { text-align: center; font-size: 13px; color: #94a3b8; margin-bottom: 12px; }
+    .section-title {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 1px;
+      color: #94a3b8; margin: 10px 0 6px; font-weight: 800;
+    }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 7px;
+    }
+    .opt-btn {
+      background: #1b2434; border: 2px solid transparent; border-radius: 12px;
+      padding: 7px 4px; color: #e2e8f0; font-size: 11px; font-weight: 700;
+      cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px;
+    }
+    .opt-btn.selected {
+      border-color: #ff7a29; background: rgba(255, 122, 41, 0.18); color: #fff;
+    }
+    .swatch {
+      width: 24px; height: 24px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.45);
+      box-shadow: inset 0 -4px 6px rgba(0,0,0,0.45);
+    }
+    .main-btn {
+      width: 100%; padding: 14px; margin-top: 14px; border: none; border-radius: 14px;
+      background: linear-gradient(90deg, #ff7a29, #e11d48);
+      color: #fff; font-size: 16px; font-weight: 900; letter-spacing: 0.6px; cursor: pointer;
+    }
+    .sec-btn {
+      width: 100%; padding: 12px; margin-top: 9px;
+      border: 1px solid rgba(255,255,255,0.22); border-radius: 14px;
+      background: #1b2434; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;
+    }
+    .stats-row {
+      display: flex; justify-content: space-around; background: #1a2232;
+      border-radius: 14px; padding: 12px; margin: 12px 0; text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- HUD -->
+  <div id="hud" class="hud hidden">
+    <div class="hud-box">
+      <div style="color:#94a3b8;font-size:10px;font-weight:700;">ДИСТАНЦІЯ</div>
+      <div class="hud-val" id="distText">0 м</div>
+      <div style="font-size:11px;color:#cbd5e1;margin-top:2px;">РЕКОРД: <span id="bestText">0</span> м</div>
+    </div>
+    <div class="hud-box" style="text-align:right;">
+      <div style="color:#94a3b8;font-size:10px;font-weight:700;">СТАНТ</div>
+      <div class="hud-val" id="scoreText">0</div>
+      <div class="angle-wrap"><div id="angleBar" class="angle-bar"></div></div>
+    </div>
+  </div>
+
+  <!-- Керування -->
+  <div id="controls" class="controls hidden">
+    <button id="brakeBtn" class="ctrl-btn brake">ГАЛЬМО<span style="font-size:11px;opacity:.75">опустити</span></button>
+    <button id="gasBtn" class="ctrl-btn gas">ГАЗ<span style="font-size:11px;opacity:.85">на заднє</span></button>
+  </div>
+
+  <!-- Головне меню (знизу, щоб угорі було видно живий мотоцикл) -->
+  <div id="mainMenu" class="overlay">
+    <div class="panel">
+      <div class="title">МОТО СТАНТ</div>
+      <div class="subtitle" id="playerGreeting">Обери байк і екіп — дивись прев'ю зверху</div>
+
+      <div class="section-title">1. Шолом</div>
+      <div class="grid" id="helmetList"></div>
+
+      <div class="section-title">2. Мотоцикл</div>
+      <div class="grid" id="bikeList"></div>
+
+      <div class="section-title">3. Персонаж</div>
+      <div class="grid" id="riderList"></div>
+
+      <button class="main-btn" id="startBtn">ПОЧАТИ ГРУ</button>
+    </div>
+  </div>
+
+  <!-- Меню падіння -->
+  <div id="crashMenu" class="overlay center hidden">
+    <div class="panel">
+      <div class="title" style="background:linear-gradient(90deg,#ef4444,#f97316);-webkit-background-clip:text;">ТИ ВПАВ!</div>
+      <div class="subtitle">Перевернувся на станті</div>
+      <div class="stats-row">
+        <div>
+          <div style="font-size:11px;color:#94a3b8;">ДИСТАНЦІЯ</div>
+          <div class="hud-val" id="crashDist">0 м</div>
+        </div>
+        <div>
+          <div style="font-size:11px;color:#94a3b8;">СТАНТ ОЧКИ</div>
+          <div class="hud-val" id="crashScore">0</div>
+        </div>
+      </div>
+      <button class="main-btn" id="restartBtn">1. ПОЧАТИ ЗАНОВО</button>
+      <button class="sec-btn" id="toMenuBtn">2. В МЕНЮ</button>
+    </div>
+  </div>
+
+  <script>
+    // Telegram WebApp
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready(); tg.expand();
+      if (tg.disableVerticalSwipes) tg.disableVerticalSwipes();
+      const user = tg.initDataUnsafe?.user;
+      if (user?.first_name) {
+        document.getElementById('playerGreeting').textContent = `Привіт, ${user.first_name}! Обери байк та екіп`;
+      }
+    }
+    function haptic(type = 'light') {
+      try {
+        if (!tg?.HapticFeedback) return;
+        if (type === 'crash') tg.HapticFeedback.notificationOccurred('error');
+        else tg.HapticFeedback.impactOccurred(type);
+      } catch (e) {}
+    }
+
+    // Кастомізація
+    const HELMETS = [
+      { id: 'black', name: 'Глянець', color: '#0f1218', accent: '#38bdf8', visor: '#1e293b' },
+      { id: 'red', name: 'Червоний', color: '#b91c1c', accent: '#f8fafc', visor: '#0f172a' },
+      { id: 'neon', name: 'Неон', color: '#84cc16', accent: '#111827', visor: '#0f172a' },
+      { id: 'white', name: 'Білий', color: '#f1f5f9', accent: '#f97316', visor: '#0f172a' },
+      { id: 'carbon', name: 'Карбон', color: '#27303f', accent: '#eab308', visor: '#d97706' }
+    ];
+
+    const BIKES = [
+      { id: 'enduro', name: 'Enduro 300', frame: '#151922', plastic: '#f97316', plastic2: '#111827', rim: '#f97316', power: 1.05, forkColor: '#d4af37', wheelR: 29, wheelbase: 112 },
+      { id: 'street', name: 'Street 600', frame: '#1e2430', plastic: '#0284c7', plastic2: '#e2e8f0', rim: '#38bdf8', power: 1.2, forkColor: '#94a3b8', wheelR: 27, wheelbase: 116 },
+      { id: 'alpha', name: 'Classic 125', frame: '#1c1917', plastic: '#dc2626', plastic2: '#27272a', rim: '#cbd5e1', power: 0.9, forkColor: '#9ca3af', wheelR: 26, wheelbase: 106 },
+      { id: 'super', name: 'SuperMoto', frame: '#0f172a', plastic: '#18181b', plastic2: '#84cc16', rim: '#84cc16', power: 1.12, forkColor: '#eab308', wheelR: 28, wheelbase: 110 }
+    ];
+
+    const RIDERS = [
+      { id: 'hoodie', name: 'Чорне худі', jacket: '#17191f', jacketShade: '#0d0f13', pants: '#273244', boots: '#111318' },
+      { id: 'racing', name: 'Спорт', jacket: '#dc2626', jacketShade: '#7f1d1d', pants: '#111827', boots: '#f8fafc' },
+      { id: 'olive', name: 'Мілітарі', jacket: '#4d7c0f', jacketShade: '#2d4a08', pants: '#1f2937', boots: '#1c1917' },
+      { id: 'blue', name: 'Синій', jacket: '#2563eb', jacketShade: '#1e3a8a', pants: '#0f172a', boots: '#1e293b' },
+      { id: 'ghost', name: 'Білий', jacket: '#e2e8f0', jacketShade: '#94a3b8', pants: '#1e293b', boots: '#0f172a' }
+    ];
+
+    const state = {
+      mode: 'menu',
+      helmet: localStorage.getItem('ms_helmet') || 'black',
+      bike: localStorage.getItem('ms_bike') || 'enduro',
+      rider: localStorage.getItem('ms_rider') || 'hoodie',
+      bestDist: parseInt(localStorage.getItem('ms_best') || '0', 10),
+      gas: false, brake: false,
+      distance: 0, score: 0, speed: 290,
+      angle: 0, angVel: 0, wheelRot: 0,
+      shake: 0, scrollX: 0,
+      particles: [], buildingsFar: [], buildingsNear: [], lamps: []
+    };
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let W = 0, H = 0, groundY = 0;
+
+    function resize() {
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+      groundY = state.mode === 'menu' ? H * 0.34 : H * 0.74;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Генерація міста (2 шари) і ліхтарів
+    for (let i = 0; i < 18; i++) {
+      state.buildingsFar.push({
+        x: i * 130, w: 90 + Math.random() * 60, h: 120 + Math.random() * 160,
+        color: '#161f33'
+      });
+    }
+    for (let i = 0; i < 16; i++) {
+      state.buildingsNear.push({
+        x: i * 170, w: 105 + Math.random() * 70, h: 110 + Math.random() * 175,
+        color: ['#1b2333', '#151c29', '#212a3d', '#18202f'][i % 4],
+        rows: 4 + Math.floor(Math.random() * 5),
+        cols: 3 + Math.floor(Math.random() * 2),
+        hasRoof: i % 3 === 0
+      });
+    }
+    for (let i = 0; i < 6; i++) state.lamps.push({ x: i * 320 });
+
+    function renderOptionLists() {
+      document.getElementById('helmetList').innerHTML = HELMETS.map(h => `
+        <button class="opt-btn ${state.helmet === h.id ? 'selected' : ''}" onclick="selectItem('helmet','${h.id}')">
+          <div class="swatch" style="background:${h.color};border-color:${h.accent}"></div>${h.name}
+        </button>`).join('');
+      document.getElementById('bikeList').innerHTML = BIKES.map(b => `
+        <button class="opt-btn ${state.bike === b.id ? 'selected' : ''}" onclick="selectItem('bike','${b.id}')">
+          <div class="swatch" style="background:${b.plastic};border-color:${b.plastic2}"></div>${b.name}
+        </button>`).join('');
+      document.getElementById('riderList').innerHTML = RIDERS.map(r => `
+        <button class="opt-btn ${state.rider === r.id ? 'selected' : ''}" onclick="selectItem('rider','${r.id}')">
+          <div class="swatch" style="background:${r.jacket};border-color:${r.pants}"></div>${r.name}
+        </button>`).join('');
+    }
+    window.selectItem = function(type, id) {
+      state[type] = id;
+      localStorage.setItem('ms_' + type, id);
+      haptic('light');
+      renderOptionLists();
+    };
+    renderOptionLists();
+
+    const hud = document.getElementById('hud');
+    const controls = document.getElementById('controls');
+    const mainMenu = document.getElementById('mainMenu');
+    const crashMenu = document.getElementById('crashMenu');
+
+    function startGame() {
+      state.mode = 'playing';
+      groundY = H * 0.74;
+      state.distance = 0; state.score = 0; state.speed = 300;
+      state.angle = 0; state.angVel = 0; state.shake = 0;
+      state.particles = []; state.gas = false; state.brake = false;
+      mainMenu.classList.add('hidden');
+      crashMenu.classList.add('hidden');
+      hud.classList.remove('hidden');
+      controls.classList.remove('hidden');
+      haptic('medium');
+    }
+
+    function openMenu() {
+      state.mode = 'menu';
+      groundY = H * 0.34;
+      state.angle = 0.25; state.angVel = 0;
+      mainMenu.classList.remove('hidden');
+      crashMenu.classList.add('hidden');
+      hud.classList.add('hidden');
+      controls.classList.add('hidden');
+    }
+
+    function crash() {
+      if (state.mode !== 'playing') return;
+      state.mode = 'crashed';
+      state.shake = 18;
+      state.gas = false; state.brake = false;
+      haptic('crash');
+      const d = Math.floor(state.distance);
+      if (d > state.bestDist) {
+        state.bestDist = d;
+        localStorage.setItem('ms_best', String(d));
+      }
+      document.getElementById('crashDist').textContent = d + ' м';
+      document.getElementById('crashScore').textContent = Math.floor(state.score);
+      controls.classList.add('hidden');
+      crashMenu.classList.remove('hidden');
+    }
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.getElementById('restartBtn').addEventListener('click', startGame);
+    document.getElementById('toMenuBtn').addEventListener('click', openMenu);
+
+    // Сенсорне та клавіатурне керування
+    function bindBtn(el, prop) {
+      const on = (e) => { e.preventDefault(); state[prop] = true; el.classList.add('active'); };
+      const off = (e) => { e.preventDefault(); state[prop] = false; el.classList.remove('active'); };
+      el.addEventListener('touchstart', on, { passive: false });
+      el.addEventListener('touchend', off, { passive: false });
+      el.addEventListener('touchcancel', off, { passive: false });
+      el.addEventListener('mousedown', on);
+      el.addEventListener('mouseup', off);
+      el.addEventListener('mouseleave', off);
+    }
+    bindBtn(document.getElementById('gasBtn'), 'gas');
+    bindBtn(document.getElementById('brakeBtn'), 'brake');
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowRight', 'Space', 'KeyW'].includes(e.code)) state.gas = true;
+      if (['ArrowLeft', 'KeyS'].includes(e.code)) state.brake = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      if (['ArrowRight', 'Space', 'KeyW'].includes(e.code)) state.gas = false;
+      if (['ArrowLeft', 'KeyS'].includes(e.code)) state.brake = false;
+    });
+
+    function spawnParticle(x, y, vx, vy, color, size, life) {
+      state.particles.push({ x, y, vx, vy, color, size, life, maxLife: life });
+    }
+
+    let lastTime = performance.now(), sparkTimer = 0;
+
+    function update(dt) {
+      const bike = BIKES.find(b => b.id === state.bike) || BIKES[0];
+      const targetGround = state.mode === 'menu' ? H * 0.34 : H * 0.74;
+      groundY += (targetGround - groundY) * Math.min(1, dt * 8);
+
+      if (state.mode === 'playing') {
+        if (state.gas) {
+          state.speed = Math.min(680, state.speed + 270 * dt * bike.power);
+          state.angVel += 3.3 * dt * bike.power;
+        } else {
+          state.speed = Math.max(240, state.speed - 95 * dt);
+          state.angVel -= 2.35 * dt;
+        }
+        if (state.brake) {
+          state.speed = Math.max(160, state.speed - 310 * dt);
+          state.angVel -= 4.3 * dt;
+        }
+        state.angVel *= Math.pow(0.24, dt);
+        state.angle += state.angVel * dt;
+        if (state.angle < 0) { state.angle = 0; state.angVel = 0; }
+
+        state.wheelRot += (state.speed / bike.wheelR) * dt;
+        state.scrollX += state.speed * dt;
+        state.distance += (state.speed * dt) / 26;
+
+        // Дим із вихлопу / заднього колеса
+        if (state.gas && Math.random() < 0.7) {
+          spawnParticle(W * 0.28 - 28, groundY - 4, -100 - Math.random() * 80, -12 - Math.random() * 22, 'rgba(210,220,235,0.4)', 7 + Math.random() * 6, 0.42);
+        }
+        if (state.angle > 0.22) state.score += state.angle * 38 * dt;
+
+        // Іскри від хвоста
+        if (state.angle > 1.0 && state.angle < 1.38) {
+          sparkTimer += dt;
+          if (sparkTimer > 0.035) {
+            sparkTimer = 0;
+            spawnParticle(W * 0.28 - 38, groundY - 6, -180 - Math.random() * 140, -50 - Math.random() * 70, '#fcd34d', 3.2, 0.26);
+            spawnParticle(W * 0.28 - 38, groundY - 6, -150 - Math.random() * 110, -30 - Math.random() * 50, '#fb923c', 2.4, 0.22);
+          }
+        }
+        if (state.angle > 1.38) crash();
+
+        document.getElementById('distText').textContent = Math.floor(state.distance) + ' м';
+        document.getElementById('bestText').textContent = state.bestDist;
+        document.getElementById('scoreText').textContent = Math.floor(state.score);
+        document.getElementById('angleBar').style.width = Math.min(100, Math.round((state.angle / 1.38) * 100)) + '%';
+      } else if (state.mode === 'menu') {
+        state.scrollX += 110 * dt;
+        state.wheelRot += (110 / bike.wheelR) * dt;
+        state.angle = 0.22 + Math.sin(performance.now() * 0.002) * 0.06;
+      }
+
+      if (state.shake > 0) state.shake = Math.max(0, state.shake - 46 * dt);
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+        if (p.life <= 0) state.particles.splice(i, 1);
+      }
+    }
+
+    function drawBackground() {
+      // Вечірнє небо з градієнтом
+      const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+      sky.addColorStop(0, '#0a1020');
+      sky.addColorStop(0.55, '#1b2640');
+      sky.addColorStop(0.85, '#4b314d');
+      sky.addColorStop(1, '#c26b4a');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, groundY);
+
+      // Дальній силует міста
+      const totalFar = state.buildingsFar.length * 130;
+      ctx.fillStyle = '#141c2e';
+      for (const b of state.buildingsFar) {
+        let bx = (b.x - state.scrollX * 0.12) % totalFar;
+        if (bx < -b.w) bx += totalFar;
+        ctx.fillRect(bx, groundY - b.h - 20, b.w, b.h + 20);
+      }
+
+      // Ближні будинки з вікнами та дахами
+      const totalNear = state.buildingsNear.length * 170;
+      for (const b of state.buildingsNear) {
+        let bx = (b.x - state.scrollX * 0.28) % totalNear;
+        if (bx < -b.w) bx += totalNear;
+        ctx.fillStyle = b.color;
+        ctx.fillRect(bx, groundY - b.h - 16, b.w, b.h + 16);
+        // Контур даху / парапет
+        ctx.fillStyle = '#0f1522';
+        ctx.fillRect(bx - 3, groundY - b.h - 22, b.w + 6, 7);
+        // Вікна
+        const padX = 12, padY = 14;
+        const cw = (b.w - padX * 2) / b.cols;
+        const ch = (b.h - padY * 2) / b.rows;
+        for (let r = 0; r < b.rows; r++) {
+          for (let c = 0; c < b.cols; c++) {
+            const lit = (r * 5 + c * 3 + Math.floor(b.x)) % 3 !== 0;
+            ctx.fillStyle = lit ? 'rgba(255, 204, 102, 0.55)' : 'rgba(15, 23, 42, 0.65)';
+            ctx.fillRect(bx + padX + c * cw + 3, groundY - b.h - 10 + padY + r * ch + 3, cw - 7, ch - 8);
+          }
+        }
+      }
+
+      // Металевий відбійник
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(0, groundY - 22, W, 6);
+      ctx.fillStyle = '#334155';
+      const postGap = 64, pOff = state.scrollX % postGap;
+      for (let x = -pOff; x < W; x += postGap) ctx.fillRect(x, groundY - 22, 5, 22);
+
+      // Ліхтарі
+      const totalLamps = state.lamps.length * 320;
+      for (const l of state.lamps) {
+        let lx = (l.x - state.scrollX * 0.72) % totalLamps;
+        if (lx < -80) lx += totalLamps;
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(lx, groundY - 165, 5, 165);
+        ctx.fillRect(lx, groundY - 165, 34, 4);
+        // Світловий конус
+        const lg = ctx.createRadialGradient(lx + 32, groundY - 160, 2, lx + 32, groundY - 80, 120);
+        lg.addColorStop(0, 'rgba(255, 225, 140, 0.35)');
+        lg.addColorStop(1, 'rgba(255, 225, 140, 0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(lx + 32, groundY - 100, 120, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(lx + 26, groundY - 162, 12, 4);
+      }
+
+      // Асфальт
+      const roadGrad = ctx.createLinearGradient(0, groundY, 0, H);
+      roadGrad.addColorStop(0, '#1f232c');
+      roadGrad.addColorStop(0.25, '#171a21');
+      roadGrad.addColorStop(1, '#0e1015');
+      ctx.fillStyle = roadGrad;
+      ctx.fillRect(0, groundY, W, H - groundY);
+
+      // Бордюр
+      const sw = 44, cOff = state.scrollX % (sw * 2);
+      for (let x = -cOff - sw; x < W + sw; x += sw) {
+        ctx.fillStyle = Math.floor((x + cOff) / sw) % 2 === 0 ? '#dc2626' : '#e2e8f0';
+        ctx.fillRect(x, groundY, sw, 6);
+      }
+
+      // Розмітка траси
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      const dashW = 78, gap = 64, dOff = state.scrollX % (dashW + gap);
+      for (let x = -dOff; x < W; x += dashW + gap) {
+        ctx.fillRect(x, groundY + 46, dashW, 7);
+      }
+    }
+
+    function drawWheel(cx, cy, r, rimColor) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(state.wheelRot);
+
+      // Покришка
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#111317'; ctx.fill();
+      ctx.lineWidth = 5; ctx.strokeStyle = '#1f242d'; ctx.stroke();
+
+      // Протектор
+      ctx.strokeStyle = '#090a0c'; ctx.lineWidth = 3;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (r - 2), Math.sin(a) * (r - 2));
+        ctx.lineTo(Math.cos(a) * (r + 1), Math.sin(a) * (r + 1));
+        ctx.stroke();
+      }
+
+      // Обід
+      ctx.beginPath(); ctx.arc(0, 0, r - 9, 0, Math.PI * 2);
+      ctx.lineWidth = 3.5; ctx.strokeStyle = rimColor; ctx.stroke();
+
+      // Спиці
+      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.5;
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * (r - 10), Math.sin(a) * (r - 10));
+        ctx.stroke();
+      }
+
+      // Гальмівний диск
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#475569'; ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBikeAndRider() {
+      const helmet = HELMETS.find(h => h.id === state.helmet) || HELMETS[0];
+      const bike = BIKES.find(b => b.id === state.bike) || BIKES[0];
+      const rider = RIDERS.find(r => r.id === state.rider) || RIDERS[0];
+
+      const wb = bike.wheelbase;
+      const r = bike.wheelR;
+      const pivotX = state.mode === 'menu' ? W * 0.34 : W * 0.28;
+      const pivotY = groundY - r;
+
+      // Тінь на асфальті
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath();
+      ctx.ellipse(pivotX + wb * 0.48, groundY + 4, wb * 0.62, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(pivotX, pivotY);
+      ctx.rotate(-state.angle);
+
+      // 1. Задній маятник і ланцюг
+      ctx.strokeStyle = '#64748b'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(42, -16); ctx.stroke();
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(42, -20); ctx.stroke();
+
+      // 2. Вихлопна труба (з металевим відблиском)
+      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(56, -8); ctx.lineTo(18, -14); ctx.lineTo(-16, -24); ctx.stroke();
+      ctx.fillStyle = '#1e293b';
+      ctx.save(); ctx.translate(-12, -24); ctx.rotate(-0.22);
+      ctx.fillRect(-18, -6, 26, 12);
+      ctx.fillStyle = '#64748b'; ctx.fillRect(-18, -6, 26, 3);
+      ctx.restore();
+
+      // 3. Колеса
+      drawWheel(0, 0, r, bike.rim);
+      drawWheel(wb, 0, r, bike.rim);
+
+      // 4. Передня вилка
+      ctx.strokeStyle = bike.forkColor; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(wb, 0); ctx.lineTo(wb - 22, -62); ctx.stroke();
+      ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(wb - 1, -2); ctx.lineTo(wb - 12, -31); ctx.stroke();
+
+      // 5. Двигун і рама
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.roundRect(38, -32, 34, 24, 5);
+      ctx.fill();
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(42, -26, 26, 4);
+      ctx.fillRect(42, -18, 26, 4);
+
+      ctx.strokeStyle = bike.frame; ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(42, -16); ctx.lineTo(68, -48); ctx.lineTo(wb - 22, -56);
+      ctx.stroke();
+
+      // 6. Хвіст, сидіння, бак і передній пластик
+      // Хвіст
+      ctx.fillStyle = bike.plastic2;
+      ctx.beginPath();
+      ctx.moveTo(28, -38); ctx.lineTo(-18, -46); ctx.lineTo(-12, -36); ctx.lineTo(30, -28);
+      ctx.closePath(); ctx.fill();
+      // Сидіння
+      ctx.fillStyle = '#18181b';
+      ctx.beginPath();
+      ctx.moveTo(22, -40); ctx.quadraticCurveTo(46, -42, 64, -46); ctx.lineTo(62, -34); ctx.lineTo(24, -34);
+      ctx.closePath(); ctx.fill();
+      // Бак і обвіс
+      ctx.fillStyle = bike.plastic;
+      ctx.beginPath();
+      ctx.moveTo(54, -46); ctx.quadraticCurveTo(78, -62, 92, -46);
+      ctx.lineTo(82, -26); ctx.lineTo(54, -32);
+      ctx.closePath(); ctx.fill();
+      // Світло фари
+      const beam = ctx.createLinearGradient(wb - 14, -54, wb + 150, -30);
+      beam.addColorStop(0, 'rgba(255, 250, 210, 0.55)');
+      beam.addColorStop(1, 'rgba(255, 250, 210, 0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(wb - 14, -56); ctx.lineTo(wb + 150, -82); ctx.lineTo(wb + 150, 4); ctx.lineTo(wb - 14, -46);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fef9c3';
+      ctx.beginPath(); ctx.arc(wb - 14, -50, 5.5, 0, Math.PI * 2); ctx.fill();
+
+      // 7. Кермо
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 4.5;
+      ctx.beginPath(); ctx.moveTo(wb - 22, -62); ctx.lineTo(wb - 28, -74); ctx.stroke();
+
+      // 8. РЕАЛІСТИЧНИЙ РАЙДЕР
+      // Нога (стегно + гомілка + мотобот)
+      ctx.strokeStyle = rider.pants; ctx.lineWidth = 13; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(38, -42); ctx.lineTo(66, -34); ctx.lineTo(52, -8); ctx.stroke();
+      // Чобіт
+      ctx.fillStyle = rider.boots;
+      ctx.beginPath(); ctx.roundRect(45, -11, 20, 10, 3); ctx.fill();
+
+      // Тулуб (легкий нахил вперед)
+      ctx.strokeStyle = rider.jacket; ctx.lineWidth = 20;
+      ctx.beginPath(); ctx.moveTo(36, -46); ctx.lineTo(50, -80); ctx.stroke();
+      ctx.strokeStyle = rider.jacketShade; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(30, -48); ctx.lineTo(44, -79); ctx.stroke();
+
+      // Рука (плече -> лікоть -> рукавиця на кермі)
+      ctx.strokeStyle = rider.jacket; ctx.lineWidth = 11;
+      ctx.beginPath(); ctx.moveTo(50, -76); ctx.lineTo(68, -66); ctx.lineTo(wb - 28, -73); ctx.stroke();
+      ctx.fillStyle = '#111827';
+      ctx.beginPath(); ctx.arc(wb - 28, -73, 5.5, 0, Math.PI * 2); ctx.fill();
+
+      // Шолом (аеродинамічна форма + смуга + візор + відблиск)
+      ctx.save();
+      ctx.translate(54, -98);
+      ctx.rotate(0.08);
+      ctx.fillStyle = helmet.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 17, 14.5, -0.1, 0, Math.PI * 2);
+      ctx.fill();
+      // Смуга акценту
+      ctx.fillStyle = helmet.accent;
+      ctx.fillRect(-14, -4, 18, 4);
+      // Візор
+      ctx.fillStyle = helmet.visor;
+      ctx.beginPath();
+      ctx.moveTo(3, -7); ctx.lineTo(17, -4); ctx.lineTo(15, 5); ctx.lineTo(2, 4);
+      ctx.closePath(); ctx.fill();
+      // Блік
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.beginPath(); ctx.ellipse(-3, -8, 6, 2.5, -0.25, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    function draw() {
+      ctx.save();
+      if (state.shake > 0) ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+      drawBackground();
+      drawBikeAndRider();
+      for (const p of state.particles) {
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    }
+
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
